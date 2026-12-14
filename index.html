@@ -1,0 +1,523 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>雷射共振腔 ABCD Laser Cavity ABCD｜穩定性 g 參數・高斯 q 參數・失準敏感度</title>
+<meta name="description" content="光線傳輸矩陣（ABCD）雷射共振腔設計：g 參數穩定判據、自洽高斯 q 參數模態尺寸、多元件腔（內置透鏡）與鏡面傾斜失準敏感度。">
+<style>
+:root{--bg:#f2eef7;--card:#fff;--ink:#221a30;--muted:#66597a;--line:#ddd3ec;--accent:#6c3483;--accent2:#d81b60;--bad:#c0392b;--ok:#1e8449}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif;background:var(--bg);color:var(--ink);line-height:1.6}
+header{background:linear-gradient(135deg,#2c123f,#6c3483 60%,#a569bd);color:#f6eefc;padding:26px 16px 20px;text-align:center}
+header h1{margin:0 0 6px;font-size:clamp(22px,5vw,34px)}
+header p{margin:0 auto;max-width:840px;color:#e4d2f5;font-size:14.5px}
+main{max-width:1040px;margin:0 auto;padding:14px 12px 36px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px;margin:12px 0;box-shadow:0 2px 10px rgba(60,20,90,.06)}
+h2{margin:0 0 8px;font-size:19px}h3{margin:14px 0 6px;font-size:15.5px}
+.muted{color:var(--muted);font-size:13.5px}.small{font-size:12.5px}
+.presets{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+button{border:1px solid var(--line);background:#fff;border-radius:99px;padding:8px 14px;font-size:14px;cursor:pointer;color:var(--ink);font-family:inherit}
+button.on{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:700}
+button:active{transform:scale(.98)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:6px 22px}
+@media(max-width:720px){.grid{grid-template-columns:1fr}}
+.slider{margin:9px 0}
+.slider label{display:flex;justify-content:space-between;font-size:14px;font-weight:700;gap:8px}
+.slider label output{color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap}
+.slider input[type=range]{width:100%;accent-color:var(--accent);height:28px}
+.slider .hint{font-size:12px;color:var(--muted)}
+.check{display:flex;align-items:center;gap:8px;font-weight:700;font-size:14.5px;margin:10px 0;cursor:pointer}
+.check input{width:20px;height:20px;accent-color:var(--accent)}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:12px 0}
+@media(max-width:700px){.stats{grid-template-columns:1fr 1fr}}
+.stat{border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center;background:#faf7fd}
+.stat .num{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+.stat .lab{font-size:12px;color:var(--muted)}
+canvas{width:100%;height:auto;background:#fdfbfe;border:1px solid var(--line);border-radius:12px;display:block}
+.verdict{border-left:5px solid var(--accent);background:#f4ecfa;border-radius:0 10px 10px 0;padding:10px 14px;margin:12px 0;font-size:14.5px}
+.verdict.warn{border-color:var(--bad);background:#fdf0ef}
+.verdict.good{border-color:var(--ok);background:#ecf7f1}
+details{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:10px 0}
+summary{cursor:pointer;font-weight:700}
+code{background:#f1eaf8;padding:1px 5px;border-radius:5px;font-size:13px}
+footer{max-width:1040px;margin:0 auto;padding:0 14px 34px;color:var(--muted);font-size:12.5px}
+</style>
+</head>
+<body>
+<header>
+<h1>🔦 雷射共振腔 ABCD Laser Cavity ABCD</h1>
+<p>以光線傳輸矩陣（ray-transfer matrix）設計兩鏡與多元件共振腔：g 參數穩定判據、自洽高斯 q 參數求模態尺寸、縱模間距（FSR）與鏡面失準敏感度。</p>
+</header>
+<main>
+<section class="card">
+<h2>腔體參數</h2>
+<div class="presets" id="presets">
+<button data-preset="plano" class="on">平凹腔</button>
+<button data-preset="sym">對稱穩定腔</button>
+<button data-preset="confocal">共焦腔</button>
+<button data-preset="concentric">近同心腔</button>
+<button data-preset="unstable">不穩定腔</button>
+<button data-preset="lens">平平腔＋內置透鏡</button>
+</div>
+<div class="grid">
+<div class="slider"><label>腔長 L <output id="o-L"></output></label>
+<input type="range" id="in-L" min="0.05" max="2.00" step="0.01" value="0.30">
+<div class="hint">兩端鏡距離（m）</div></div>
+<div class="slider"><label>波長 λ <output id="o-lam"></output></label>
+<input type="range" id="in-lam" min="0.355" max="2.00" step="0.001" value="1.064">
+<div class="hint">µm（1064 nm = Nd:YAG 基頻）</div></div>
+<div class="slider"><label>鏡 1 曲率 1/R₁ <output id="o-k1"></output></label>
+<input type="range" id="in-k1" min="-5" max="5" step="0.05" value="0">
+<div class="hint">m⁻¹；0 = 平面鏡，正值 = 凹面（朝向腔內），負值 = 凸面</div></div>
+<div class="slider"><label>鏡 2 曲率 1/R₂ <output id="o-k2"></output></label>
+<input type="range" id="in-k2" min="-5" max="5" step="0.05" value="2">
+<div class="hint">R₂ = 0.50 m（曲率 2 m⁻¹）</div></div>
+</div>
+<label class="check"><input type="checkbox" id="in-lensOn"> 啟用內置薄透鏡（多元件腔）</label>
+<div class="grid">
+<div class="slider"><label>透鏡焦距 f <output id="o-f"></output></label>
+<input type="range" id="in-f" min="0.05" max="2.00" step="0.01" value="0.25">
+<div class="hint">薄透鏡近似，置於腔內</div></div>
+<div class="slider"><label>透鏡位置（距鏡 1） <output id="o-lensPos"></output></label>
+<input type="range" id="in-lensPos" min="0.05" max="0.95" step="0.01" value="0.50">
+<div class="hint">以腔長比例表示</div></div>
+<div class="slider"><label>鏡 2 傾斜失準 θ₂ <output id="o-tilt"></output></label>
+<input type="range" id="in-tilt" min="-500" max="500" step="5" value="100">
+<div class="hint">µrad；看下方光軸偏移（增廣 3×3 矩陣自洽求解）</div></div>
+</div>
+<div class="stats">
+<div class="stat"><div class="num" id="st-g">–</div><div class="lab">g₁g₂（0–1 為穩定）</div></div>
+<div class="stat"><div class="num" id="st-w0">–</div><div class="lab">束腰 w₀</div></div>
+<div class="stat"><div class="num" id="st-w1">–</div><div class="lab">鏡 1 光斑 w₁</div></div>
+<div class="stat"><div class="num" id="st-w2">–</div><div class="lab">鏡 2 光斑 w₂</div></div>
+<div class="stat"><div class="num" id="st-zR">–</div><div class="lab">瑞利長度 z<sub>R</sub>=πw₀²/λ</div></div>
+<div class="stat"><div class="num" id="st-waist">–</div><div class="lab">束腰位置（距鏡 1）</div></div>
+<div class="stat"><div class="num" id="st-fsr">–</div><div class="lab">自由光譜範圍 FSR=c/2L</div></div>
+<div class="stat"><div class="num" id="st-trans">–</div><div class="lab">橫模間距 Δν（Gouy）</div></div>
+</div>
+<div class="verdict" id="verdict">計算中…</div>
+<div class="verdict" id="misVerdict">失準計算中…</div>
+</section>
+
+<section class="card">
+<h2>模態包絡 w(z) 與腔體示意</h2>
+<canvas id="cvEnv" width="960" height="440"></canvas>
+<p class="muted">紫色包絡為高斯光束半徑 w(z)（1/e² 強度半徑），逐段以 q 參數傳播 q′=(Aq+B)/(Cq+D) 計算，透鏡處 q 跳變。兩端為端鏡（曲率示意、非等比例），中間直線為內置透鏡（啟用時）。</p>
+</section>
+
+<section class="card">
+<h2>穩定圖（g₁–g₂ 平面）</h2>
+<canvas id="cvStab" width="720" height="560"></canvas>
+<p class="muted">綠色區為穩定區 0&lt;g₁g₂&lt;1（g<sub>i</sub>=1−L/R<sub>i</sub>）。紅點為目前兩鏡腔工作點；啟用內置透鏡時穩定性改由往返矩陣跡 |(A+D)/2|&lt;1 判定，圖上紅點僅示端鏡 g 值、僅供參考（已標示）。共焦（0,0）、平平（1,1）、同心（−1,−1）為邊際點。</p>
+</section>
+
+<section class="card">
+<h2>方法與誠實標示</h2>
+<details open><summary>ABCD 矩陣與自洽 q 參數</summary>
+<p class="small">自由傳播 L：[[1,L],[0,1]]；凹面鏡 R（朝向腔內為正）：[[1,0],[−2/R,1]]；薄透鏡 f：[[1,0],[−1/f,1]]。往返矩陣 M<sub>rt</sub>=M<sub>鏡1</sub>·M<sub>回程</sub>·M<sub>鏡2</sub>·M<sub>去程</sub>，恆 det=1、(A+D)/2=2g₁g₂−1（無透鏡時）。自洽條件 q=(Aq+B)/(Cq+D) 即 Cq²+(D−A)q−B=0，取 Im(q)&gt;0 之根；1/q=1/R(z)−iλ/(πw²)。無透鏡時改用等價解析式（束腰位置與 w₀ 的 g 參數公式），以正確處理共焦邊際點（此時 M<sub>rt</sub>=−I，q 方程退化）。</p></details>
+<details><summary>失準模型</summary>
+<p class="small">以增廣向量 (x, θ, 1) 的 3×3 矩陣建模：鏡面傾斜 θ 使反射角偏移 2θ；透鏡偏心 δ 使角度偏移 δ/f。自洽光軸解 (I−M<sub>rt</sub>)v=e（e 為增廣列），偏移與傾斜成正比；不穩定腔中此線性系統病態，偏移發散——這正是失準敏感度的物理意義。符號依本頁約定，大小為重點。</p></details>
+<details><summary>近似與限制</summary>
+<p class="small">傍軸近似、薄透鏡、理想鏡面、空氣/真空腔（n=1，FSR 用光學長度=L）；未含增益介質熱透鏡、孔徑繞射損耗、像散（離軸折疊鏡的切向/弧矢焦距差）與高階橫模損耗。邊際腔（g₁g₂=0 或 1）理論上模態尺寸有限或發散，實務上對失準極敏感，頁面會標示。</p></details>
+</section>
+</main>
+<footer>
+<p>免責聲明：本網站為非營利教育用途之互動教學工具，採傍軸 ABCD 簡化模型，結果僅供學習與概念驗證，不構成雷射工程設計依據。實際設計請以完整光學模擬與實測為準，並遵守雷射安全規範。</p>
+</footer>
+<script>
+'use strict';
+var C_LIGHT = 299792458;
+/* ---------- 2x2 ABCD matrices as [A,B,C,D] ---------- */
+function matMul(M, N){ /* M after N: v' = M(N v) */
+  return [M[0]*N[0]+M[1]*N[2], M[0]*N[1]+M[1]*N[3],
+          M[2]*N[0]+M[3]*N[2], M[2]*N[1]+M[3]*N[3]];
+}
+function matDet(M){ return M[0]*M[3] - M[1]*M[2]; }
+function spaceMat(L){ return [1, L, 0, 1]; }
+function mirrorMat(R){ return [1, 0, (R === Infinity || R === -Infinity) ? 0 : -2 / R, 1]; }
+function lensMat(f){ return [1, 0, -1 / f, 1]; }
+function gParams(L, R1, R2){
+  var g1 = 1 - (R1 === Infinity || R1 === -Infinity ? 0 : L / R1);
+  var g2 = 1 - (R2 === Infinity || R2 === -Infinity ? 0 : L / R2);
+  return {g1:g1, g2:g2, product:g1 * g2};
+}
+function oneWayMat(p){ /* M1 -> M2 */
+  if(p.lensF && isFinite(p.lensF)){
+    var x = p.lensPos;
+    return matMul(spaceMat(p.L - x), matMul(lensMat(p.lensF), spaceMat(x)));
+  }
+  return spaceMat(p.L);
+}
+function returnMat(p){ /* M2 -> M1 (reverse order) */
+  if(p.lensF && isFinite(p.lensF)){
+    var x = p.lensPos;
+    return matMul(spaceMat(x), matMul(lensMat(p.lensF), spaceMat(p.L - x)));
+  }
+  return spaceMat(p.L);
+}
+function roundTripMat(p){
+  return matMul(mirrorMat(p.R1),
+         matMul(returnMat(p),
+         matMul(mirrorMat(p.R2), oneWayMat(p))));
+}
+/* complex helpers {re,im} */
+function cDiv(a, b){
+  var d = b.re*b.re + b.im*b.im;
+  return {re:(a.re*b.re + a.im*b.im) / d, im:(a.im*b.re - a.re*b.im) / d};
+}
+function propagateQ(M, q){
+  return cDiv({re:M[0]*q.re + M[1], im:M[0]*q.im},
+              {re:M[2]*q.re + M[3], im:M[2]*q.im});
+}
+function spotFromQ(q, lambdaM){
+  var inv = cDiv({re:1, im:0}, q); /* 1/q = 1/R - i lambda/(pi w^2) */
+  var w2 = -lambdaM / (Math.PI * inv.im);
+  return {w:(w2 > 0 ? Math.sqrt(w2) : NaN), Rwave:(inv.re !== 0 ? 1 / inv.re : Infinity), invQ:inv};
+}
+/* self-consistent q from round-trip matrix; null if no confined mode */
+function solveQ(M, lambdaM){
+  var A = M[0], B = M[1], Cc = M[2], D = M[3];
+  var disc = 4 - Math.pow(A + D, 2); /* = -( (D-A)^2 + 4BC ) when det=1 */
+  if(disc <= 0) return null;
+  var q;
+  if(Math.abs(Cc) > 1e-14){
+    q = {re:-(D - A) / (2 * Cc), im:Math.sqrt(disc) / (2 * Math.abs(Cc))};
+  } else if(Math.abs(B) > 1e-14){
+    /* solve for 1/q: B s^2 + (A-D) s - C = 0, Im(s)<0 */
+    var s = {re:-(A - D) / (2 * B), im:-Math.sqrt(disc) / (2 * Math.abs(B))};
+    q = cDiv({re:1, im:0}, s);
+  } else return null;
+  if(q.im <= 0) return null;
+  var sp = spotFromQ(q, lambdaM);
+  return {q:q, w:sp.w, Rwave:sp.Rwave};
+}
+function cavity(p){
+  /* p: {L,R1,R2,lambdaUm,lensF?,lensPos?} lengths in m */
+  var lambdaM = p.lambdaUm * 1e-6;
+  var g = gParams(p.L, p.R1, p.R2);
+  var RT = roundTripMat(p);
+  var traceHalf = (RT[0] + RT[3]) / 2;
+  var hasLens = !!(p.lensF && isFinite(p.lensF));
+  var out = {L:p.L, R1:p.R1, R2:p.R2, lambdaUm:p.lambdaUm, hasLens:hasLens,
+    g1:g.g1, g2:g.g2, g1g2:g.product, roundTrip:RT, traceHalf:traceHalf,
+    stable:false, marginal:false, q1:null, q2:null, w1:null, w2:null,
+    w0:null, zR:null, waistFromM1:null,
+    fsrHz:C_LIGHT / (2 * p.L), transverseHz:null};
+  var eps = 1e-9;
+  if(hasLens){
+    out.stable = Math.abs(traceHalf) < 1 - eps;
+    out.marginal = Math.abs(Math.abs(traceHalf) - 1) <= 1e-6;
+  } else {
+    out.stable = g.product > eps && g.product < 1 - eps;
+    out.marginal = Math.abs(g.product) <= 1e-6 || Math.abs(g.product - 1) <= 1e-6;
+  }
+  var q1 = null;
+  if(!hasLens && g.product >= -eps && g.product < 1 - eps){
+    /* analytic g-parameter waist (handles confocal limit g1=g2=0) */
+    var denom = g.g1 + g.g2 - 2 * g.product;
+    var z1, w02;
+    if(Math.abs(g.g1) < 1e-12 && Math.abs(g.g2) < 1e-12){
+      z1 = p.L / 2; w02 = lambdaM * p.L / (2 * Math.PI);
+    } else if(Math.abs(denom) > 1e-14){
+      z1 = p.L * g.g2 * (1 - g.g1) / denom;
+      w02 = (lambdaM * p.L / Math.PI) *
+        Math.sqrt(Math.max(g.product * (1 - g.product), 0)) / Math.abs(denom);
+    }
+    if(w02 > 0 && isFinite(w02)){
+      var zR = Math.PI * w02 / lambdaM;
+      q1 = {re:-z1, im:zR};
+      out.waistFromM1 = z1; out.w0 = Math.sqrt(w02); out.zR = zR;
+    }
+  }
+  if(!q1 && out.stable){
+    var sol = solveQ(RT, lambdaM);
+    if(sol) q1 = sol.q;
+  }
+  if(q1){
+    out.q1 = q1;
+    out.w1 = spotFromQ(q1, lambdaM).w;
+    out.q2 = propagateQ(oneWayMat(p), q1);
+    out.w2 = spotFromQ(out.q2, lambdaM).w;
+    if(out.w0 === null){
+      var env = sampleEnvelope(p, q1, 400);
+      var best = env[0];
+      env.forEach(function(pt){ if(pt.w < best.w) best = pt; });
+      out.w0 = best.w; out.waistFromM1 = best.z;
+      out.zR = Math.PI * best.w * best.w / lambdaM;
+    }
+    /* transverse mode spacing via Gouy phase (two-mirror formula; with lens use trace) */
+    var arg;
+    if(hasLens) arg = traceHalf;
+    else arg = (g.g1 < 0 ? -1 : 1) * Math.sqrt(Math.max(g.product, 0));
+    arg = Math.max(-1, Math.min(1, arg));
+    out.transverseHz = out.fsrHz * Math.acos(arg) / Math.PI;
+  }
+  return out;
+}
+function sampleEnvelope(p, q1, N){
+  var lambdaM = p.lambdaUm * 1e-6, pts = [];
+  var hasLens = !!(p.lensF && isFinite(p.lensF));
+  for(var i = 0; i <= N; i++){
+    var z = p.L * i / N, q;
+    if(!hasLens || z <= p.lensPos){
+      q = propagateQ(spaceMat(z), q1);
+    } else {
+      var qLens = propagateQ(lensMat(p.lensF), propagateQ(spaceMat(p.lensPos), q1));
+      q = propagateQ(spaceMat(z - p.lensPos), qLens);
+    }
+    pts.push({z:z, w:spotFromQ(q, lambdaM).w});
+  }
+  return pts;
+}
+/* ---------- misalignment: augmented 3x3 matrices, flat [9] ---------- */
+function augMul(M, N){
+  var R = new Array(9);
+  for(var r = 0; r < 3; r++) for(var c = 0; c < 3; c++){
+    R[r*3+c] = M[r*3]*N[c] + M[r*3+1]*N[3+c] + M[r*3+2]*N[6+c];
+  }
+  return R;
+}
+function augSpace(L){ return [1,L,0, 0,1,0, 0,0,1]; }
+function augMirror(R, tilt){
+  var c = (R === Infinity || R === -Infinity) ? 0 : -2 / R;
+  return [1,0,0, c,1,2*tilt, 0,0,1];
+}
+function augLens(f, decenter){ return [1,0,0, -1/f,1,decenter/f, 0,0,1]; }
+function misalignment(p){
+  /* p adds tilt1,tilt2 (rad), lensDecenter (m) */
+  var hasLens = !!(p.lensF && isFinite(p.lensF));
+  var dec = p.lensDecenter || 0;
+  var one, ret;
+  if(hasLens){
+    one = augMul(augSpace(p.L - p.lensPos), augMul(augLens(p.lensF, dec), augSpace(p.lensPos)));
+    ret = augMul(augSpace(p.lensPos), augMul(augLens(p.lensF, dec), augSpace(p.L - p.lensPos)));
+  } else { one = augSpace(p.L); ret = augSpace(p.L); }
+  var RT = augMul(augMirror(p.R1, p.tilt1 || 0),
+           augMul(ret, augMul(augMirror(p.R2, p.tilt2 || 0), one)));
+  /* solve (I - M) v = e */
+  var a = 1 - RT[0], b = -RT[1], c = -RT[3], d = 1 - RT[4];
+  var e1 = RT[2], e2 = RT[5];
+  var det = a * d - b * c;
+  if(Math.abs(det) < 1e-15) return {singular:true, det:det, x1:null, theta1:null, x2:null, theta2:null, roundTripAug:RT};
+  var x1 = (e1 * d - b * e2) / det;
+  var th1 = (a * e2 - e1 * c) / det;
+  var x2 = one[0]*x1 + one[1]*th1 + one[2];
+  var th2 = one[3]*x1 + one[4]*th1 + one[5];
+  return {singular:false, det:det, x1:x1, theta1:th1, x2:x2, theta2:th2, roundTripAug:RT};
+}
+window.__app = {matMul:matMul, matDet:matDet, spaceMat:spaceMat, mirrorMat:mirrorMat,
+  lensMat:lensMat, gParams:gParams, oneWayMat:oneWayMat, roundTripMat:roundTripMat,
+  propagateQ:propagateQ, spotFromQ:spotFromQ, solveQ:solveQ, cavity:cavity,
+  sampleEnvelope:sampleEnvelope, misalignment:misalignment, C_LIGHT:C_LIGHT};
+
+/* ---------- UI ---------- */
+var PRESETS = {
+  plano:{L:0.30, lam:1.064, k1:0, k2:2, lens:false, f:0.25, pos:0.5},
+  sym:{L:0.50, lam:1.064, k1:1.25, k2:1.25, lens:false, f:0.25, pos:0.5},
+  confocal:{L:0.50, lam:1.064, k1:2, k2:2, lens:false, f:0.25, pos:0.5},
+  concentric:{L:0.90, lam:1.064, k1:2, k2:2, lens:false, f:0.25, pos:0.5},
+  unstable:{L:0.50, lam:1.064, k1:5, k2:5, lens:false, f:0.25, pos:0.5},
+  lens:{L:0.80, lam:1.064, k1:0, k2:0, lens:true, f:0.25, pos:0.5}
+};
+function $(id){ return document.getElementById(id); }
+function fmt(x, n){ return (x === null || x === undefined || !isFinite(x)) ? '–' : x.toFixed(n); }
+function fmtLen(m){
+  if(m === null || m === undefined || !isFinite(m)) return '–';
+  if(Math.abs(m) >= 0.01) return (m * 100).toFixed(2) + ' cm';
+  return (m * 1000).toFixed(3) + ' mm';
+}
+function params(){
+  var k1 = parseFloat($('in-k1').value), k2 = parseFloat($('in-k2').value);
+  var L = parseFloat($('in-L').value);
+  var lensOn = $('in-lensOn').checked;
+  return {L:L, lambdaUm:parseFloat($('in-lam').value),
+    R1:(k1 === 0 ? Infinity : 1 / k1), R2:(k2 === 0 ? Infinity : 1 / k2),
+    k1:k1, k2:k2, lensOn:lensOn,
+    lensF:(lensOn ? parseFloat($('in-f').value) : null),
+    lensPos:parseFloat($('in-lensPos').value) * L,
+    lensPosFrac:parseFloat($('in-lensPos').value),
+    tilt2:parseFloat($('in-tilt').value) * 1e-6};
+}
+function setupCanvas(cv){
+  if(!cv || !cv.getContext) return null;
+  try { return cv.getContext('2d'); } catch(e){ return null; }
+}
+function drawEnvelope(p, cav){
+  var cv = $('cvEnv'), ctx = setupCanvas(cv);
+  if(!ctx) return;
+  var W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  var padL = 70, padR = 30, padT = 26, padB = 42;
+  var iw = W - padL - padR, ih = H - padT - padB, cy = padT + ih / 2;
+  function X(z){ return padL + z / p.L * iw; }
+  ctx.strokeStyle = '#cbb8e0'; ctx.setLineDash([5, 5]); ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(padL, cy); ctx.lineTo(padL + iw, cy); ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = '#66597a'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('鏡 1', X(0), H - 20);
+  ctx.fillText('鏡 2', X(p.L), H - 20);
+  ctx.fillText('z (m)  L=' + p.L.toFixed(2), padL + iw / 2, H - 4);
+  /* mirrors */
+  function mirror(x, R, flip){
+    ctx.strokeStyle = '#2c123f'; ctx.lineWidth = 4; ctx.beginPath();
+    var sag = (R === Infinity || R === -Infinity) ? 0 : Math.max(-26, Math.min(26, 14 / Math.abs(R))) * Math.sign(R) * flip;
+    ctx.moveTo(x, cy - ih * 0.42);
+    ctx.quadraticCurveTo(x + sag, cy, x, cy + ih * 0.42);
+    ctx.stroke();
+  }
+  mirror(X(0), p.R1, 1); mirror(X(p.L), p.R2, -1);
+  if(p.lensOn){
+    ctx.strokeStyle = '#d81b60'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(X(p.lensPos), cy - ih * 0.40);
+    ctx.lineTo(X(p.lensPos), cy + ih * 0.40); ctx.stroke();
+    ctx.fillStyle = '#d81b60'; ctx.fillText('透鏡 f=' + p.lensF.toFixed(2) + ' m', X(p.lensPos), padT - 8);
+  }
+  if(!cav.q1){
+    ctx.fillStyle = '#c0392b'; ctx.font = 'bold 17px sans-serif';
+    ctx.fillText(cav.marginal ? '邊際腔：模態尺寸發散或極敏感' : '不穩定腔：無自洽高斯模態', W / 2, cy - 12);
+    return;
+  }
+  var env = sampleEnvelope(p, cav.q1, 240);
+  var wmax = 0;
+  env.forEach(function(pt){ wmax = Math.max(wmax, pt.w); });
+  var scale = (ih * 0.44) / wmax;
+  ctx.fillStyle = 'rgba(108,52,131,0.16)';
+  ctx.beginPath();
+  env.forEach(function(pt, i){ var px = X(pt.z), py = cy - pt.w * scale; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+  for(var i = env.length - 1; i >= 0; i--) ctx.lineTo(X(env[i].z), cy + env[i].w * scale);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = '#6c3483'; ctx.lineWidth = 2.5;
+  [1, -1].forEach(function(s){
+    ctx.beginPath();
+    env.forEach(function(pt, i){ var px = X(pt.z), py = cy + s * pt.w * scale; i ? ctx.lineTo(px, py) : ctx.moveTo(px, py); });
+    ctx.stroke();
+  });
+  if(cav.waistFromM1 !== null && cav.waistFromM1 >= 0 && cav.waistFromM1 <= p.L){
+    ctx.strokeStyle = '#d81b60'; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(X(cav.waistFromM1), padT); ctx.lineTo(X(cav.waistFromM1), padT + ih); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#d81b60'; ctx.fillText('束腰 w₀=' + fmtLen(cav.w0), X(cav.waistFromM1), padT - 8);
+  }
+  ctx.fillStyle = '#66597a'; ctx.textAlign = 'right';
+  ctx.fillText('w max=' + fmtLen(wmax), padL - 8, cy - wmax * scale + 4);
+}
+function drawStability(p, cav){
+  var cv = $('cvStab'), ctx = setupCanvas(cv);
+  if(!ctx) return;
+  var W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  var pad = 52, iw = W - pad - 20, ih = H - pad - 20;
+  var lo = -2, hi = 2;
+  function X(g){ return pad + (g - lo) / (hi - lo) * iw; }
+  function Y(g){ return 20 + (hi - g) / (hi - lo) * ih; }
+  var cell = 4;
+  for(var px = pad; px < pad + iw; px += cell){
+    for(var py = 20; py < 20 + ih; py += cell){
+      var g1 = lo + (px - pad) / iw * (hi - lo);
+      var g2 = hi - (py - 20) / ih * (hi - lo);
+      var prod = g1 * g2;
+      if(prod > 0 && prod < 1){ ctx.fillStyle = '#cdeeda'; ctx.fillRect(px, py, cell, cell); }
+    }
+  }
+  ctx.strokeStyle = '#b9a8cc'; ctx.lineWidth = 1;
+  ctx.strokeRect(pad, 20, iw, ih);
+  ctx.beginPath(); ctx.moveTo(X(0), 20); ctx.lineTo(X(0), 20 + ih);
+  ctx.moveTo(pad, Y(0)); ctx.lineTo(pad + iw, Y(0)); ctx.stroke();
+  ctx.fillStyle = '#66597a'; ctx.font = '13px sans-serif'; ctx.textAlign = 'center';
+  [-2,-1,0,1,2].forEach(function(g){
+    ctx.fillText(String(g), X(g), H - pad + 34);
+    ctx.textAlign = 'right'; ctx.fillText(String(g), pad - 8, Y(g) + 4); ctx.textAlign = 'center';
+  });
+  ctx.fillText('g₁', pad + iw / 2, H - 8);
+  ctx.save(); ctx.translate(16, 20 + ih / 2); ctx.rotate(-Math.PI / 2);
+  ctx.fillText('g₂', 0, 0); ctx.restore();
+  ctx.fillStyle = '#1e8449'; ctx.font = 'bold 14px sans-serif';
+  ctx.fillText('穩定區 0<g₁g₂<1', X(0.62), Y(0.62));
+  var gx = Math.max(lo, Math.min(hi, cav.g1)), gy = Math.max(lo, Math.min(hi, cav.g2));
+  ctx.fillStyle = '#c0392b';
+  ctx.beginPath(); ctx.arc(X(gx), Y(gy), 8, 0, 2 * Math.PI); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = '#c0392b'; ctx.font = 'bold 13px sans-serif';
+  ctx.fillText('(' + cav.g1.toFixed(2) + ', ' + cav.g2.toFixed(2) + ')' + (p.lensOn ? '（含透鏡僅參考）' : ''),
+    Math.min(X(gx) + 70, W - 90), Math.max(Y(gy) - 14, 34));
+}
+function render(){
+  var p = params();
+  $('o-L').textContent = p.L.toFixed(2) + ' m';
+  $('o-lam').textContent = p.lambdaUm.toFixed(3) + ' µm';
+  $('o-k1').textContent = p.k1.toFixed(2) + ' m⁻¹' + (p.k1 === 0 ? '（平面）' : '（R₁=' + (1/p.k1).toFixed(2) + ' m）');
+  $('o-k2').textContent = p.k2.toFixed(2) + ' m⁻¹' + (p.k2 === 0 ? '（平面）' : '（R₂=' + (1/p.k2).toFixed(2) + ' m）');
+  $('o-f').textContent = parseFloat($('in-f').value).toFixed(2) + ' m';
+  $('o-lensPos').textContent = (p.lensPosFrac * 100).toFixed(0) + '%（' + p.lensPos.toFixed(2) + ' m）';
+  $('o-tilt').textContent = parseFloat($('in-tilt').value).toFixed(0) + ' µrad';
+  var cav = cavity(p);
+  $('st-g').textContent = fmt(cav.g1g2, 3);
+  $('st-w0').textContent = fmtLen(cav.w0);
+  $('st-w1').textContent = fmtLen(cav.w1);
+  $('st-w2').textContent = fmtLen(cav.w2);
+  $('st-zR').textContent = fmtLen(cav.zR);
+  $('st-waist').textContent = cav.waistFromM1 === null ? '–' : cav.waistFromM1.toFixed(3) + ' m';
+  $('st-fsr').textContent = (cav.fsrHz / 1e6).toFixed(1) + ' MHz';
+  $('st-trans').textContent = cav.transverseHz === null ? '–' : (cav.transverseHz / 1e6).toFixed(1) + ' MHz';
+  var v = $('verdict');
+  if(cav.stable && cav.q1){
+    v.className = 'verdict good';
+    v.textContent = '✅ 穩定腔：' + (p.lensOn
+      ? '|(A+D)/2|=' + Math.abs(cav.traceHalf).toFixed(3) + ' < 1（往返矩陣判據）'
+      : 'g₁=' + cav.g1.toFixed(3) + '、g₂=' + cav.g2.toFixed(3) + '、g₁g₂=' + cav.g1g2.toFixed(3) + ' ∈ (0,1)') +
+      '；束腰 w₀=' + fmtLen(cav.w0) + ' 位於距鏡 1 ' + cav.waistFromM1.toFixed(3) +
+      ' m，FSR=' + (cav.fsrHz/1e6).toFixed(1) + ' MHz。';
+  } else if(cav.marginal){
+    v.className = 'verdict warn';
+    v.textContent = '⚠️ 邊際腔：g₁g₂=' + cav.g1g2.toFixed(3) +
+      '（共焦/平平/同心型）。' + (cav.q1
+        ? '理論模態 w₀=' + fmtLen(cav.w0) + '，但對失準與腔長誤差極敏感，實務上避開邊際點。'
+        : '模態尺寸發散，實務上視為不穩定。');
+  } else {
+    v.className = 'verdict warn';
+    v.textContent = '❌ 不穩定腔：' + (p.lensOn
+      ? '|(A+D)/2|=' + Math.abs(cav.traceHalf).toFixed(3) + ' ≥ 1'
+      : 'g₁g₂=' + cav.g1g2.toFixed(3) + ' ∉ [0,1]') +
+      '，光線往返後發散，無自洽高斯模態（幾何不穩定腔需另以繞射理論處理）。';
+  }
+  var mis = misalignment({L:p.L, R1:p.R1, R2:p.R2, lensF:p.lensF, lensPos:p.lensPos,
+    tilt1:0, tilt2:p.tilt2, lensDecenter:0});
+  var mv = $('misVerdict');
+  if(mis.singular || !isFinite(mis.x1)){
+    mv.className = 'verdict warn';
+    mv.textContent = '🎯 失準：自洽光軸方程奇異——此腔對傾斜無有限穩定光軸。';
+  } else {
+    var sens = Math.abs(p.tilt2) > 0 ? Math.abs(mis.x2 / p.tilt2) : null;
+    mv.className = 'verdict';
+    mv.textContent = '🎯 鏡 2 傾斜 ' + (p.tilt2 * 1e6).toFixed(0) + ' µrad → 光軸在鏡 1 偏移 ' +
+      (mis.x1 * 1e6).toFixed(1) + ' µm、鏡 2 偏移 ' + (mis.x2 * 1e6).toFixed(1) + ' µm' +
+      (sens !== null ? '（敏感度約 ' + sens.toFixed(2) + ' µm/µrad，於鏡 2）' : '') +
+      (cav.w2 ? '；鏡 2 光斑 w₂=' + fmtLen(cav.w2) + '，偏移/w₂=' + Math.abs(mis.x2 / cav.w2).toFixed(3) : '') + '。';
+  }
+  drawEnvelope(p, cav);
+  drawStability(p, cav);
+}
+['in-L','in-lam','in-k1','in-k2','in-f','in-lensPos','in-tilt'].forEach(function(id){
+  $(id).addEventListener('input', function(){
+    document.querySelectorAll('#presets button').forEach(function(b){ b.classList.remove('on'); });
+    render();
+  });
+});
+$('in-lensOn').addEventListener('change', render);
+document.querySelectorAll('#presets button').forEach(function(btn){
+  btn.addEventListener('click', function(){
+    var pr = PRESETS[btn.getAttribute('data-preset')];
+    if(!pr) return;
+    $('in-L').value = pr.L; $('in-lam').value = pr.lam;
+    $('in-k1').value = pr.k1; $('in-k2').value = pr.k2;
+    $('in-lensOn').checked = pr.lens;
+    $('in-f').value = pr.f; $('in-lensPos').value = pr.pos;
+    document.querySelectorAll('#presets button').forEach(function(b){ b.classList.remove('on'); });
+    btn.classList.add('on'); render();
+  });
+});
+render();
+</script>
+</body>
+</html>
